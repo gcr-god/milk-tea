@@ -130,6 +130,17 @@
     /* Frame the painted pixels within the original transparent canvas. */
     background: url(tooth-previous.webp) 51.454% 50.668% / 252.840% 378.675% no-repeat;
   }
+  @media (pointer: coarse) and (max-width: 900px) {
+    .paper-undo {
+      width: clamp(44px, 14vw, 84px);
+      min-height: 44px;
+      touch-action: manipulation;
+    }
+    .paper-undo::before {
+      inset: 0 0 auto 16%;
+      aspect-ratio: 804 / 373;
+    }
+  }
   [data-paper="sugar"] .paper-undo { top: 81%; }
   .tooth-visible .paper-undo { visibility: visible; }
   .stage {
@@ -263,22 +274,21 @@
     #milk-tea, #title-art, #scroll-art { translate: none; }
     .handoff-arrived :is(.sugar-cube, #order-phone) { animation-name: cube-appear; }
   }
-  .ending-stage { position: fixed; inset: 0; height: auto; z-index: 10; background: #000; }
+  .ending-stage { position: fixed; inset: 0; height: auto; z-index: 10; background: #d9d8c6; }
   .ending-stage[hidden] { display: none; }
-  .ending-stage .composition { width: 100%; background: #d9d8c6 url(ending-paper.webp) center / 100% auto no-repeat; }
+  .ending-stage .composition { width: 100%; background: transparent; }
   .ending-frame { position: absolute; opacity: 0; }
 
-  .summary-stage { background: #d9d8c6; }
-  .summary-stage::before {
+  .ending-stage::before {
     content: "";
     position: absolute;
     inset: 0;
     /* The opaque paper occupies 2048 × 1152 pixels of the source. */
-    background: url(summary-paper.webp) center 49.8155% /
+    background: var(--full-screen-paper, url(ending-paper.webp)) center 49.8155% /
       max(100cqw, calc(100cqh * 16 / 9)) auto no-repeat;
     pointer-events: none;
   }
-  .summary-stage .composition { background: transparent; }
+  .summary-stage { --full-screen-paper: url(summary-paper.webp); }
   .summary-layer, .summary-topic { position: absolute; transition: opacity .45s ease-in-out; }
   .summary-layer { inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
   .summary-topic { padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 1; }
