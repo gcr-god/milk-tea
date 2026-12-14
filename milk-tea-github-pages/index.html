@@ -1,0 +1,1081 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奶茶与糖</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #d9d8c6; color-scheme: light; }
+  .story { height: 800svh; }
+  .long-straw { background: #d9d8c6; }
+  .long-straw img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  .straw-panel { position: relative; }
+  .straw-panel .straw-segment {
+    position: absolute;
+    left: var(--straw-left);
+    top: var(--straw-top, 0%);
+    width: var(--straw-width);
+    height: var(--straw-height, 100%);
+    aspect-ratio: auto;
+    pointer-events: none;
+  }
+  .straw-panel .straw-segment-neutral { filter: saturate(.78) hue-rotate(7deg); }
+  .straw-panel .tooth-layer {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .straw-panel.tooth-visible .tooth-layer {
+    opacity: 1;
+    transition: opacity var(--tooth-fade-duration, 1.25s) ease-in-out;
+  }
+  .straw-panel {
+    --tooth-fade-duration: 1.25s;
+    --tooth-topics-delay: .18s;
+  }
+  .straw-panel.tooth-visible .tooth-topics { transition-delay: var(--tooth-topics-delay); }
+  .straw-panel.tooth-visible .staggered-layer { transition-delay: var(--layer-delay, 0s); }
+  .brain-illustration {
+    clip-path: inset(47% 2.4% 30% 82.2% round 3%);
+    mask-image: radial-gradient(ellipse 10% 14% at 90% 60%, #000 62%, transparent 99%);
+  }
+  .brain-panel .paper-undo, .intestine-panel .paper-undo, .kidney-panel .paper-undo, .skin-panel .paper-undo { left: 2%; right: auto; top: 36%; }
+  .brain-panel [data-row="bottom"] .paper-undo { top: 75%; }
+  .skin-panel .paper-undo { top: 30%; }
+  .skin-panel [data-row="bottom"] .paper-undo { top: 64%; }
+  .kidney-panel .paper-undo { top: 28%; }
+  .kidney-panel [data-row="bottom"] .paper-undo { top: 60%; }
+  .kidney-illustration {
+    clip-path: inset(40% 3.5% 34% 84%);
+    mask-image: linear-gradient(transparent 40%, #000 42%, #000 64%, transparent 66%),
+      linear-gradient(90deg, transparent 84%, #000 86%, #000 95.1%, transparent 96.5%);
+    mask-composite: intersect;
+  }
+  .intestine-panel .paper-undo { top: 29%; }
+  .intestine-panel [data-row="bottom"] .paper-undo { top: 64%; }
+  .heart-panel .paper-undo { top: 33%; }
+  .heart-panel [data-row="bottom"] .paper-undo { top: 71%; }
+  .straw-panel .heart-illustration {
+    inset: 23.8% auto auto -16.4%;
+    width: 48%;
+    height: auto;
+    aspect-ratio: 2048 / 1423;
+    clip-path: inset(28% 0 0 0);
+  }
+  .liver-panel .paper-undo { top: 28%; }
+  .liver-panel [data-row="bottom"] .paper-undo { top: 65%; }
+  .pancreas-panel .paper-undo { top: 28%; }
+  .pancreas-panel [data-row="bottom"] .paper-undo { top: 62%; }
+  @media (prefers-reduced-motion: reduce) {
+    .straw-panel.tooth-visible .tooth-layer { transition: none; }
+  }
+  .straw-panel .tooth-paper img {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    user-select: none;
+  }
+  .tooth-paper [hidden] { display: none; }
+  .tooth-paper .paper-detail { clip-path: var(--detail-clip); }
+  .heart-panel [data-row="top"] .paper-detail { mask-image: linear-gradient(#000 35.5%, transparent 35.5%); }
+  .kidney-panel [data-row="top"] .paper-detail { mask-image: linear-gradient(#000 30.6%, transparent 30.6%); }
+  .intestine-panel .paper-detail { mask-image: linear-gradient(#000 63.5%, transparent 63.5%); }
+  .tooth-paper .paper-cover { clip-path: var(--cover-clip, var(--row-clip)); }
+  .tooth-paper:is([data-paper="decay"], [data-paper="sugar"]) .paper-cover {
+    filter: saturate(.84) brightness(1.014);
+  }
+  .tooth-paper .paper-flap {
+    clip-path: var(--flap-clip);
+    transform: translateX(var(--flap-offset));
+  }
+  .tooth-paper .paper-grip {
+    position: absolute;
+    inset: var(--grip);
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: grab;
+    touch-action: pan-y;
+    visibility: hidden;
+    pointer-events: auto;
+  }
+  .tooth-visible .paper-grip { visibility: visible; }
+  .paper-grip:active { cursor: grabbing; }
+  .paper-undo {
+    position: absolute;
+    right: 2%;
+    top: 40%;
+    width: clamp(96px, 8vw, 144px);
+    aspect-ratio: 804 / 373;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    pointer-events: auto;
+    cursor: pointer;
+    visibility: hidden;
+  }
+  .paper-undo::before {
+    content: "";
+    position: absolute;
+    inset: 8% 0 8% 16%;
+    pointer-events: none;
+    /* Frame the painted pixels within the original transparent canvas. */
+    background: url(tooth-previous.webp) 51.454% 50.668% / 252.840% 378.675% no-repeat;
+  }
+  [data-paper="sugar"] .paper-undo { top: 81%; }
+  .tooth-visible .paper-undo { visibility: visible; }
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    container-type: size;
+    background: #d9d8c6;
+  }
+  .straw-transition {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0;
+  }
+  .composition {
+    position: relative;
+    width: min(100cqw, calc(100cqh * 16 / 9));
+    aspect-ratio: 16 / 9;
+    overflow: clip;
+    background: #d9d8c6 url(paper.webp) center / 100% 100% no-repeat;
+  }
+  .art {
+    display: block;
+    border: 0;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .art.loaded {
+    visibility: visible;
+  }
+  .intro:not(.ready) { opacity: 0 !important; }
+  .intro.ready .art, .closing-active #closing-art {
+    animation: slide-in 1450ms cubic-bezier(.12, .74, .27, 1) both;
+    --entry-offset: 100vw;
+  }
+  .intro.ready #title-art { --entry-offset: -100vw; }
+  .intro.ready #scroll-art { animation-duration: 1650ms; }
+  #milk-tea { translate: var(--intro-exit, 0px); }
+  #title-art { translate: calc(-1 * var(--intro-exit, 0px)); }
+  #scroll-art { translate: var(--scroll-art-exit, 0px); }
+  #sun { opacity: 0; }
+  .sun-caption { opacity: var(--sun-caption-opacity, 0); }
+  .sun-caption img { opacity: 0; }
+  .sun-arrived .sun-caption img { animation: caption-fade 900ms ease-out both; }
+  @keyframes caption-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  #handoff {
+    position: absolute;
+    inset: 0;
+    opacity: var(--handoff-opacity, 0);
+  }
+  #received { opacity: var(--received-opacity, 0); }
+  #received .art:first-child { translate: calc(-1 * var(--received-exit, 0px)); }
+  #received .art:last-child { translate: var(--received-exit, 0px); }
+  #closing-art { visibility: hidden; }
+  #closing-art, #inserted-straw { translate: var(--cup-scene-exit, 0px); }
+  #closing-art { opacity: var(--cup-scene-opacity, 1); }
+  #straw-closeup, .drop-layer { opacity: 0; }
+  .closeup-layout {
+    position: absolute;
+    inset: 0;
+    transform-origin: top left;
+    transform: translateX(-13.5%) scale(.9);
+    pointer-events: none;
+  }
+  .closeup-arrived .drop-layer {
+    animation: caption-fade 750ms ease-in-out var(--drop-delay) both;
+  }
+  #straw-art, #inserted-straw { opacity: 0; }
+  .closing-active #closing-art { visibility: visible; }
+  #handoff .art, #received .art { top: -18%; }
+  #handoff-caption {
+    opacity: var(--handoff-caption-opacity, 0);
+    clip-path: inset(76% 0 0);
+  }
+  .order-phone-layout {
+    position: absolute;
+    inset: 0;
+    transform-origin: 51% 12%;
+    transform: translateY(-1%) scale(.92);
+    pointer-events: none;
+  }
+  #order-phone {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transform-origin: 51% 46%;
+    scale: var(--cube-exit-scale, 1);
+    --cube-delay: 0s;
+  }
+  #order-phone > .art { clip-path: inset(0 39% 0 0); }
+  .sugar-cube {
+    top: 17.6%;
+    left: var(--cube-offset);
+    width: 65%;
+    height: 65%;
+    opacity: 0;
+    transform-origin: 49.7% 89%;
+    scale: var(--cube-exit-scale, 1);
+  }
+  .handoff-arrived :is(.sugar-cube, #order-phone) {
+    animation: cube-pop 320ms ease-out var(--cube-delay) both;
+  }
+  @keyframes cube-pop {
+    from { opacity: 0; transform: scale(.35); }
+    65% { opacity: var(--cube-exit-opacity, 1); transform: scale(1.13); }
+    to { opacity: var(--cube-exit-opacity, 1); transform: scale(1); }
+  }
+  @keyframes cube-appear {
+    from { opacity: 0; }
+    to { opacity: var(--cube-exit-opacity, 1); }
+  }
+  @keyframes slide-in {
+    from { transform: translateX(var(--entry-offset)); }
+    to { transform: translateX(0); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .intro.ready .art, .closing-active #closing-art { animation: none; }
+    #milk-tea, #title-art, #scroll-art { translate: none; }
+    .handoff-arrived :is(.sugar-cube, #order-phone) { animation-name: cube-appear; }
+  }
+  .ending-stage { position: fixed; inset: 0; height: auto; z-index: 10; background: #000; }
+  .ending-stage[hidden] { display: none; }
+  .ending-stage .composition { width: 100%; background: #d9d8c6 url(ending-paper.webp) center / 100% auto no-repeat; }
+  .ending-frame { position: absolute; opacity: 0; }
+
+  .summary-stage { background: #d9d8c6; }
+  .summary-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    /* The opaque paper occupies 2048 × 1152 pixels of the source. */
+    background: url(summary-paper.webp) center 49.8155% /
+      max(100cqw, calc(100cqh * 16 / 9)) auto no-repeat;
+    pointer-events: none;
+  }
+  .summary-stage .composition { background: transparent; }
+  .summary-layer, .summary-topic { position: absolute; transition: opacity .45s ease-in-out; }
+  .summary-layer { inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+  .summary-topic { padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 1; }
+  @media (pointer: coarse) {
+    .summary-topic { min-height: 44px; touch-action: manipulation; }
+  }
+  .summary-topic:focus-visible { outline: 2px solid #775a54; outline-offset: 3px; }
+  .summary-stage:not([data-active]) .summary-label,
+  .summary-stage[data-active="1"] [data-topic="1"],
+  .summary-stage[data-active="2"] [data-topic="2"],
+  .summary-stage[data-active="3"] [data-topic="3"] { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) {
+    .summary-layer { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main aria-label="奶茶与糖的滚动分镜">
+<div class="story">
+  <div class="stage">
+    <div class="composition">
+      <div class="intro">
+        <img class="art" id="milk-tea" src="milk-tea.webp" width="2048" height="1151" alt="两杯奶茶和方糖">
+        <img class="art" id="title-art" src="title-art.webp" width="2048" height="1152" alt="你的快乐，有迹可循">
+        <img class="art" id="scroll-art" src="scroll-art.webp" width="2048" height="1152" alt="向下滚动，开启旅程">
+      </div>
+      <img class="art loaded" id="sun" src="sun.webp" width="2048" height="1151" alt="蜡笔画太阳">
+      <div class="sun-caption">
+        <img class="art loaded" src="sun-caption.webp" alt="秋日午后，阳光正好。The autumn afternoon sunshine is so nice.">
+      </div>
+      <div id="handoff">
+        <img class="art loaded" src="handoff-cup.webp" width="2048" height="1151" alt="左侧伸出一只拿着奶茶的手">
+        <img class="art loaded" src="handoff-hand.webp" width="2048" height="1151" alt="右侧伸出一只准备接奶茶的手">
+      </div>
+      <div id="received">
+        <img class="art loaded" src="received-hand.webp" width="2048" height="1151" alt="左侧伸出一只空手">
+        <img class="art loaded" src="received-cup.webp" width="2048" height="1151" alt="右侧的手接到了奶茶">
+      </div>
+      <div class="order-phone-layout">
+        <div id="order-phone">
+          <img class="art loaded" src="order-phone.webp" width="2048" height="1151" alt="手机点单界面，选中全糖奶茶">
+          <div aria-hidden="true">
+            <img class="art loaded sugar-cube" src="sugar-cube.webp" width="2048" height="1151" alt="" style="--cube-offset: 13.3%; --cube-delay: 0s">
+            <img class="art loaded sugar-cube" src="sugar-cube.webp" width="2048" height="1151" alt="" style="--cube-offset: 18.5%; --cube-delay: .32s">
+            <img class="art loaded sugar-cube" src="sugar-cube.webp" width="2048" height="1151" alt="" style="--cube-offset: 23.7%; --cube-delay: .64s">
+          </div>
+        </div>
+      </div>
+      <img class="art loaded" id="handoff-caption" src="handoff-caption.webp" alt="你买一杯全糖奶茶，用它来犒劳疲惫的自己。You buy a cup of full-sugar milk tea, preparing to reward your tired self with this sweetness.">
+      <img class="art loaded" id="closing-art" src="closing-milk-tea.webp" width="2048" height="1151" alt="两杯奶茶和方糖">
+      <img class="art loaded" id="straw-art" src="straw.webp" alt="从画面上缘伸下的吸管">
+      <img class="art loaded" id="inserted-straw" src="inserted-straw.webp" alt="插进左侧奶茶杯的吸管">
+      <div class="closeup-layout">
+        <img class="art loaded" id="straw-closeup" src="straw-closeup.webp" alt="吸管口特写">
+        <div aria-hidden="true">
+          <img class="art loaded drop-layer" src="drop-start.webp" alt="" style="--drop-delay: 1s">
+          <img class="art loaded drop-layer" src="drop-middle.webp" alt="" style="--drop-delay: 1.75s">
+          <img class="art loaded drop-layer" id="final-drop-layer" src="drop-end.webp" alt="" style="--drop-delay: 2.5s">
+        </div>
+      </div>
+      <img class="art loaded drop-layer" src="sugar-balance.webp" alt="天平上的方糖和砝码" style="--drop-delay: 1.75s">
+      <img class="art loaded drop-layer" src="sugar-caption.webp" alt="你以为喝下的是快乐，其实是身体的甜蜜重负。" style="--drop-delay: 1s">
+    </div>
+  </div>
+</div>
+<section class="long-straw" aria-label="长吸管">
+  <div class="straw-panel" style="--straw-left: 2.0833%; --straw-width: 75.8708%; --straw-top: 3.2%; --straw-height: 96.8%">
+    <img src="long-straw-1.webp" decoding="sync" width="2048" height="1152" alt="连续的纸纹背景">
+    <img class="straw-segment" src="straw-segment-1.webp" width="1873" height="1344" alt="沿长图蜿蜒向下的透明吸管">
+    <img class="tooth-layer" src="tooth-cross-section.webp" width="2048" height="1152" alt="牙齿剖面图">
+    <img class="tooth-layer" src="tooth-tear-hint.webp" width="2048" height="1152" alt="滑动撕开">
+    <img class="tooth-layer" src="tooth-caption.webp" width="2048" height="1152" alt="牙 tooth。牙齿是消化的第一道关卡，用来咀嚼食物。坚固完整的牙釉质就是保持牙齿最重要的保护层。">
+    <div class="tooth-layer tooth-topics tooth-paper" data-paper="decay" style="--row-clip: inset(0 0 56.4% 0); --grip: 12% 0 67% 36%; --flap-clip: polygon(30.2% 5.8%, 36.6% 10.7%, 35.3% 43%, 28% 43%, 28% 33%)">
+      <img class="paper-detail" src="tooth-decay.webp" width="2048" height="1152" alt="健康牙齿到龋坏牙齿的手绘对比" hidden>
+      <img class="paper-cover" src="tooth-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="tooth-decay.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向左拖动撕开「甜蜜下的蛀牙」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <div class="tooth-layer tooth-topics tooth-paper" data-paper="sugar" style="--row-clip: inset(43.6% 0 0 0); --grip: 48% 0 31% 44%; --flap-clip: polygon(38% 43.5%, 44.9% 48%, 44.3% 77%, 38% 72%)">
+      <img class="paper-detail" src="tooth-sugar.webp" width="2048" height="1152" alt="糖经过细菌产生乳酸，牙齿随后受到侵蚀的手绘示意" hidden>
+      <img class="paper-cover" src="tooth-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="tooth-sugar.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向左拖动撕开「糖的初次分解」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+  </div>
+  <div class="straw-panel staggered-panel brain-panel" style="--straw-left: 11.8516%; --straw-width: 74.6309%">
+    <img src="long-straw-2.webp" width="2048" height="1152" alt="" loading="lazy">
+    <img class="straw-segment straw-segment-neutral" src="straw-segment-2.webp" width="1748" height="1344" alt="" loading="lazy">
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="storm" data-row="top" style="--layer-delay: 0s; --row-clip: inset(0 0 62% 0); --grip: 12% 29% 70% 0; --flap-clip: polygon(66% 11%, 73% 6%, 75% 35%, 71% 41%, 66% 41%)">
+      <img class="paper-detail" src="brain-storm.webp" width="2048" height="1152" alt="两幅大脑插画的手绘对照" hidden>
+      <img class="paper-cover" src="brain-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="brain-storm.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向右拖动撕开「大脑里的甜风暴」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="dopamine" data-row="bottom" style="--layer-delay: .28s; --row-clip: inset(38% 0 0 0); --grip: 47% 39% 33% 0; --flap-clip: polygon(56.5% 45%, 63.3% 41%, 63.3% 65%, 59% 72%, 56.5% 71%)">
+      <img class="paper-detail" src="brain-dopamine.webp" width="2048" height="1152" alt="糖、大脑与多巴胺的手绘示意" hidden>
+      <img class="paper-cover" src="brain-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="brain-dopamine.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向右拖动撕开「糖份激活的快乐因子」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <img class="tooth-layer staggered-layer brain-illustration" src="brain-reference.webp" width="1919" height="1079" alt="大脑剖面图" style="--layer-delay: .56s">
+    <img class="tooth-layer staggered-layer" src="brain-caption.webp" width="2048" height="1152" alt="大脑 Cerebrum。大脑是身体的指控中心，掌控记忆、专注于情绪。糖分进来会催生短暂快乐，但吃多了就会打乱我们的状态。" style="--layer-delay: .84s">
+  </div>
+  <div class="straw-panel staggered-panel pancreas-panel" style="--straw-left: 4.6461%; --straw-width: 81.5186%">
+    <img src="long-straw-3.webp" width="2048" height="1152" alt="" loading="lazy">
+    <img class="straw-segment" src="straw-segment-3.webp" width="1930" height="1344" alt="" loading="lazy">
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="overload" data-row="top" style="--layer-delay: 0s; --row-clip: inset(0 0 68.5% 0); --grip: 6% 0 77% 31%; --flap-clip: polygon(25.4% 1%, 34% 4.6%, 33% 31.5%, 25% 31.5%)">
+      <img class="paper-detail" src="pancreas-overload.webp" width="2048" height="1152" alt="胰腺的手绘对比图" hidden>
+      <img class="paper-cover" src="pancreas-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="pancreas-overload.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向左拖动撕开「胰腺的超负荷工作」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="factory" data-row="bottom" style="--layer-delay: .28s; --row-clip: inset(31.5% 0 0 0); --grip: 36% 0 48% 41%; --flap-clip: polygon(36% 31.5%, 43% 35.6%, 42.4% 59%, 36% 56%)">
+      <img class="paper-detail" src="pancreas-factory.webp" width="2048" height="1152" alt="胰腺、淀粉酶和双糖的手绘示意" hidden>
+      <img class="paper-cover" src="pancreas-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="pancreas-factory.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向左拖动撕开「胰腺工厂」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <img class="tooth-layer staggered-layer" src="pancreas-illustration.webp" width="2048" height="1152" alt="胰腺插画" style="--layer-delay: .56s">
+    <img class="tooth-layer staggered-layer" src="pancreas-caption.webp" width="2048" height="1152" alt="胰腺。胰腺负责分泌胰岛素，稳住我们的血糖。糖分一下子变多，它就需要拼命工作。长期超负荷，会损伤胰岛细胞，带来患病风险。" style="--layer-delay: .84s">
+  </div>
+  <div class="straw-panel staggered-panel intestine-panel" style="--straw-left: 9.6779%; --straw-width: 80.5932%">
+    <img src="long-straw-4.webp" width="2048" height="1152" alt="" loading="lazy">
+    <img class="straw-segment" src="straw-segment-4.webp" width="1917" height="1344" alt="" loading="lazy">
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="intestine-inflammation" data-row="top" style="--layer-delay: 0s; --row-clip: inset(0 0 67.5% 0); --grip: 6% 30% 76% 0; --flap-clip: polygon(64% 5%, 70% 1%, 73% 25%, 70% 32%, 64% 32%)">
+      <img class="paper-detail" src="intestine-inflammation.webp" width="2048" height="1152" alt="肠道发炎前后的手绘对比" hidden>
+      <img class="paper-cover" src="intestine-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="intestine-inflammation.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向右拖动撕开「肠道发炎」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="intestine-sugar" data-row="bottom" style="--layer-delay: .28s; --row-clip: inset(32.5% 0 36.5% 0); --grip: 36% 39% 46% 0; --flap-clip: polygon(55.7% 36%, 61.8% 32.5%, 62.5% 55%, 56% 61%)">
+      <img class="paper-detail" src="intestine-sugar.webp" width="2048" height="1152" alt="双糖分解成单糖的手绘示意" hidden>
+      <img class="paper-cover" src="intestine-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="intestine-sugar.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向右拖动撕开「糖的分解站」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <img class="tooth-layer staggered-layer" src="intestine-illustration.webp" width="2048" height="1152" alt="肠道插画" style="--layer-delay: .56s; clip-path: inset(42% 0 0 0)">
+    <img class="tooth-layer staggered-layer" src="intestine-caption.webp" width="2048" height="1152" alt="肠道 Intestine。肠道是吸收营养的核心场所，负责吸收身体需要的养分。糖分送到这里会被分解吸收，摄入太多就容易打乱肠道原本的平衡。" style="--layer-delay: .84s">
+  </div>
+  <div class="straw-panel staggered-panel liver-panel" style="--straw-left: 8.0629%; --straw-width: 74.5538%">
+    <img src="long-straw-5.webp" width="2048" height="1152" alt="" loading="lazy">
+    <img class="straw-segment" src="straw-segment-5.webp" width="1775" height="1344" alt="" loading="lazy">
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="liver-fat" data-row="top" style="--layer-delay: 0s; --row-clip: inset(0 0 66.4% 0); --grip: 6% 0 76% 35%; --flap-clip: polygon(30.3% 1.5%, 36.1% 5%, 35.8% 34%, 28% 34%, 28% 26%)">
+      <img class="paper-detail" src="liver-fat.webp" width="2048" height="1152" alt="肝脏脂肪堆积的手绘对比" hidden>
+      <img class="paper-cover" src="liver-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="liver-fat.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向左拖动撕开「肝脏里的脂肪囤积」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="liver-storage" data-row="bottom" style="--layer-delay: .28s; --row-clip: inset(33.6% 0 0 0); --grip: 38% 0 45% 45%; --flap-clip: polygon(38.6% 34%, 45.2% 38%, 44.7% 63.4%, 38.6% 56%)">
+      <img class="paper-detail" src="liver-storage.webp" width="2048" height="1152" alt="单糖经血管到达肝脏的手绘示意" hidden>
+      <img class="paper-cover" src="liver-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="liver-storage.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向左拖动撕开「糖的仓库」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <img class="tooth-layer staggered-layer" src="liver-illustration.webp" width="2048" height="1152" alt="肝脏插画" style="--layer-delay: .56s">
+    <img class="tooth-layer staggered-layer" src="liver-caption.webp" width="2048" height="1152" alt="肝脏 Liver。肝脏是体内重要的代谢加工厂。糖分送到这里会在里面进行转化。过量的果糖会不断转变成脂肪堆积起来，容易形成脂肪肝。" style="--layer-delay: .84s">
+  </div>
+  <div class="straw-panel staggered-panel kidney-panel" style="--straw-left: 12.5185%; --straw-width: 71.7639%">
+    <img src="long-straw-6.webp" width="2048" height="1152" alt="" loading="lazy">
+    <img class="straw-segment" src="straw-segment-6.webp" width="1714" height="1344" alt="" loading="lazy">
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="kidney-filter" data-row="top" style="--layer-delay: 0s; --row-clip: inset(0 0 69.4% 0); --grip: 6% 34% 76% 0; --flap-clip: polygon(55.5% 5%, 61% 1%, 63.3% 24%, 61.5% 31%, 56.5% 31%)">
+      <img class="paper-detail" src="kidney-filter.webp" width="2048" height="1152" alt="肾脏的手绘对比图" hidden>
+      <img class="paper-cover" src="kidney-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="kidney-filter.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向右拖动撕开「糖分冲击肾脏滤网」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="kidney-recovery" data-row="bottom" style="--layer-delay: .28s; --row-clip: inset(30.6% 0 38% 0); --grip: 35% 45% 49% 0; --flap-clip: polygon(48.5% 35%, 54.5% 31%, 54.5% 51%, 49% 57%)">
+      <img class="paper-detail" src="kidney-recovery.webp" width="2048" height="1152" alt="肾脏、血糖和尿液的手绘示意" hidden>
+      <img class="paper-cover" src="kidney-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="kidney-recovery.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向右拖动撕开「糖分回收站」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <img class="tooth-layer staggered-layer kidney-illustration" src="kidney-reference.webp" width="1920" height="1080" alt="肾脏剖面图" style="--layer-delay: .56s">
+    <img class="tooth-layer staggered-layer" src="kidney-caption.webp" width="2048" height="1152" alt="肾 Kidney。肾脏是身体的过滤器。高糖会让钙与草酸跟着尿液排出去，容易形成肾结石，还会弄坏它细小的滤孔，给肾带来伤害。" style="--layer-delay: .84s">
+  </div>
+  <div class="straw-panel staggered-panel heart-panel" style="--straw-left: 10.9638%; --straw-width: 69.4569%">
+    <img src="long-straw-7.webp" width="2048" height="1152" alt="" loading="lazy">
+    <img class="straw-segment" src="straw-segment-7.webp" width="1665" height="1344" alt="" loading="lazy">
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="heart-load" data-row="top" style="--layer-delay: 0s; --row-clip: inset(0 0 66.3% 0); --grip: 6% 0 75% 39%; --flap-clip: polygon(33.6% 2%, 40% 6%, 39% 35.5%, 32% 35.5%, 32% 27%)">
+      <img class="paper-detail" src="heart-load.webp" width="2048" height="1152" alt="心脏的手绘对比图" hidden>
+      <img class="paper-cover" src="heart-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="heart-load.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向左拖动撕开「心脏负荷」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="heart-vessels" data-row="bottom" style="--layer-delay: .28s; --row-clip: inset(33.7% 0 0 0); --grip: 37% 0 38% 47%; --flap-clip: polygon(40.5% 31.2%, 46.5% 35%, 46% 64.8%, 40.2% 55%)">
+      <img class="paper-detail" src="heart-vessels.webp" width="2048" height="1152" alt="血糖、血管与心脏的手绘示意" hidden>
+      <img class="paper-cover" src="heart-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="heart-vessels.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向左拖动撕开「高糖伤血管」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <img class="tooth-layer staggered-layer heart-illustration" src="heart-illustration.webp" width="2048" height="1423" alt="心脏剖面插画" style="--layer-delay: .56s">
+    <img class="tooth-layer staggered-layer" src="heart-caption.webp" width="2048" height="1152" alt="心脏 Heart。心脏是全身血液的动力泵。糖分跟着血液流遍全身。如果糖分太多，就会伤害到血管壁，增加心脏和血管的负担，影响心血管的健康。" style="--layer-delay: .84s">
+  </div>
+  <div class="straw-panel staggered-panel skin-panel" style="--straw-left: 34.6865%; --straw-width: 46.8867%; --straw-height: 86%">
+    <img src="long-straw-8.webp" width="2048" height="1152" alt="" loading="lazy">
+    <img class="straw-segment" src="straw-segment-8.webp" width="1337" height="1344" alt="" loading="lazy">
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="skin-texture" data-row="top" style="--layer-delay: 0s; --row-clip: inset(0 0 67.2% 0); --grip: 7% 36% 75% 0; --flap-clip: polygon(55.5% 6%, 61% 2%, 63% 25%, 61.5% 32.5%, 56.4% 32.5%)">
+      <img class="paper-detail" src="skin-texture.webp" width="2048" height="1152" alt="两幅皮肤剖面的手绘对比" hidden>
+      <img class="paper-cover" src="skin-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="skin-texture.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向右拖动撕开「黄脸垮脸」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <div class="tooth-layer staggered-layer tooth-paper" data-paper="skin-glycation" data-row="bottom" style="--layer-delay: .28s; --row-clip: inset(32.8% 0 0 0); --grip: 37% 47% 46% 0; --flap-clip: polygon(48.4% 37%, 53.7% 32.8%, 54% 53%, 49% 60.5%)">
+      <img class="paper-detail" src="skin-glycation.webp" width="2048" height="1152" alt="皮肤糖化反应的三阶段手绘示意" hidden>
+      <img class="paper-cover" src="skin-topics.webp" width="2048" height="1152" alt="" draggable="false">
+      <img class="paper-flap" src="skin-glycation.webp" width="2048" height="1152" alt="" hidden>
+      <button class="paper-grip" type="button" aria-label="向右拖动撕开「皮肤糖化反应」"></button>
+      <button class="paper-undo" type="button" aria-label="上一步：撤回撕开" hidden></button>
+    </div>
+    <img class="tooth-layer staggered-layer" src="skin-illustration.webp" width="2048" height="1152" alt="皮肤剖面插画" style="--layer-delay: .56s; clip-path: inset(0 0 0 81%)">
+    <img class="tooth-layer staggered-layer" src="skin-caption.webp" width="2048" height="1152" alt="皮肤 Skin。皮肤是我们身体的保护层，胶原蛋白让它紧致有光泽。糖分过多会发生糖化，破坏胶原，使皮肤发黄松弛。" style="--layer-delay: .84s">
+  </div>
+</section>
+<section class="stage ending-stage summary-stage" aria-label="第13页" hidden>
+  <div class="composition">
+    <img class="summary-layer" data-topic="1" id="summary-detail-1" src="summary-detail-1.webp" width="2048" height="1152" alt="不同甜度的含糖量对比" aria-hidden="true">
+    <img class="summary-layer" data-topic="2" id="summary-detail-2" src="summary-detail-2.webp" width="2048" height="1152" alt="六种奶茶小料的糖量插画" aria-hidden="true">
+    <img class="summary-layer" data-topic="3" id="summary-detail-3" src="summary-detail-3.webp" width="2048" height="1152" alt="器官与皮肤的影响插画" aria-hidden="true">
+    <img class="summary-layer summary-label" data-topic="1" src="summary-label-1.webp" width="2048" height="1152" alt="">
+    <img class="summary-layer summary-label" data-topic="2" src="summary-label-2.webp" width="2048" height="1152" alt="">
+    <img class="summary-layer summary-label" data-topic="3" src="summary-label-3.webp" width="2048" height="1152" alt="">
+    <button class="summary-topic" type="button" data-topic="1" style="left:37.6465%;top:1.7361%;width:26.1230%;height:7.2917%" aria-label="“不加糖”不等于无糖" aria-controls="summary-detail-1" aria-expanded="false"></button>
+    <button class="summary-topic" type="button" data-topic="2" style="left:38.4766%;top:39.5833%;width:24.4141%;height:13.4549%" aria-label="你以为的快乐小料，其实是隐形糖罐" aria-controls="summary-detail-2" aria-expanded="false"></button>
+    <button class="summary-topic" type="button" data-topic="3" style="left:36.6699%;top:83.2465%;width:26.4648%;height:13.1076%" aria-label="你喝下的每一口甜，都在暗中标注了代价" aria-controls="summary-detail-3" aria-expanded="false"></button>
+  </div>
+</section>
+<section class="stage ending-stage" aria-label="第12页" hidden>
+  <div class="composition">
+    <img class="ending-frame" src="ending-1.webp" width="2048" height="1152" alt="这是一条单行道。" style="left: 29.13559%; top: 21.74195%; width: 55.73770%; height: 55.73770%">
+    <img class="ending-frame" src="ending-2.webp" width="2048" height="1152" alt="流下去的，再也不会回来。" style="left: 18.16807%; top: 12.82194%; width: 65.47049%; height: 60.19417%">
+    <img class="ending-frame" src="ending-4.webp" width="2048" height="1423" alt="你无法撤销咽下去的那一口，但你可以阻止下一口。" style="left: -5.54239%; top: -18.58920%; width: 111.47541%; height: 137.69923%">
+  </div>
+</section>
+</main>
+<script>
+  const story = document.querySelector('.story');
+  const stage = document.querySelector('.stage');
+  const longStraw = document.querySelector('.long-straw');
+  const intro = document.querySelector('.intro');
+  const sun = document.querySelector('#sun');
+  const handoff = document.querySelector('#handoff');
+  const composition = document.querySelector('.composition');
+  const cubes = Array.from(document.querySelectorAll('.sugar-cube'));
+  const orderPhone = document.querySelector('#order-phone');
+  const straw = document.querySelector('#straw-art');
+  const insertedStraw = document.querySelector('#inserted-straw');
+  const strawCloseup = document.querySelector('#straw-closeup');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+
+
+  function ease(start, end, progress) {
+    const t = Math.max(0, Math.min(1, (progress - start) / (end - start)));
+    return t * t * (3 - 2 * t);
+  }
+
+  let frame = 0;
+  let handoffHold = null;
+  let handoffFadeStart = null;
+  let closingStarted = null;
+  let finalDropPlayed = false;
+  document.querySelector('#final-drop-layer').addEventListener('animationend', () => {
+    finalDropPlayed = composition.classList.contains('closeup-arrived');
+  });
+
+  function render(now = performance.now()) {
+    frame = 0;
+    const storyTop = story.getBoundingClientRect().top;
+    const stageHeight = Math.max(1, stage.offsetHeight);
+    const finalSceneScroll = story.offsetHeight - stageHeight;
+    const storyScroll = -storyTop;
+    if (!finalDropPlayed && storyScroll > finalSceneScroll) {
+      window.scrollTo({ top: window.scrollY + storyTop + finalSceneScroll, behavior: 'instant' });
+    }
+    const progress = Math.min(storyScroll, finalSceneScroll) / stageHeight;
+    const teaExit = ease(.07, .60, progress);
+    const sunEnter = ease(.68, 1.18, progress);
+    const sunExit = ease(1.44, 1.98, progress);
+    const handoffReveal = ease(2.06, 2.68, progress);
+    const handoffRise = reducedMotion.matches ? 0 : 16 * (1 - handoffReveal);
+    handoff.style.transform = 'translateY(' + handoffRise + '%)';
+    if (handoffReveal < 1) {
+      clearTimeout(handoffHold);
+      handoffHold = null;
+      handoffFadeStart = null;
+    } else if (handoffHold === null && handoffFadeStart === null) {
+      handoffHold = setTimeout(() => {
+        handoffHold = null;
+        handoffFadeStart = performance.now();
+        scheduleRender();
+      }, 2000);
+    }
+
+    const elapsed = handoffFadeStart === null ? 0 : now - handoffFadeStart;
+    const crossfade = ease(0, 1200, elapsed);
+    const fifthSceneComplete = elapsed >= 3100;
+    const exitProgress = fifthSceneComplete ? Math.max(0, Math.min(1, (progress - 3) / .55)) : 0;
+    const exitFade = ease(0, 1, exitProgress);
+    const reduce = reducedMotion.matches;
+    composition.style.setProperty('--handoff-caption-opacity', crossfade * (1 - exitFade));
+    composition.style.setProperty('--handoff-opacity', handoffReveal * (1 - crossfade));
+    composition.style.setProperty('--received-opacity', crossfade * (reduce ? 1 - exitFade : 1));
+    composition.style.setProperty('--received-exit', (reduce ? 0 : 100 * exitProgress ** 3) + 'vw');
+    composition.classList.toggle('handoff-arrived', handoffReveal === 1);
+
+    cubes.forEach((cube, index) => {
+      const start = (cubes.length - 1 - index) * .25;
+      const retreat = ease(start, start + .4, exitProgress);
+      const bounce = ease(0, .35, retreat) * (1 - ease(.35, 1, retreat));
+      const layers = index === 0 ? [cube, orderPhone] : [cube];
+      for (const layer of layers) {
+        layer.style.setProperty('--cube-exit-opacity', 1 - retreat);
+        layer.style.setProperty('--cube-exit-scale', reduce ? 1 : 1 - .65 * retreat + .35 * bounce);
+      }
+    });
+
+    const closingActive = fifthSceneComplete && progress >= 3.65;
+    composition.classList.toggle('closing-active', closingActive);
+    closingStarted = closingActive ? (closingStarted ?? now) : null;
+
+    const strawReveal = closingActive ? ease(4.08, 4.72, progress) : 0;
+    const closingSettled = closingStarted !== null && (reduce || now - closingStarted >= 1450);
+    const strawPosition = closingSettled ? strawReveal : 0;
+    const strawSwap = closingSettled ? ease(5.08, 5.68, progress) : 0;
+    const strawOpacity = reduce ? strawPosition : Number(strawPosition > 0);
+    straw.style.opacity = strawOpacity * (1 - strawSwap);
+    const cupExit = closingSettled ? ease(5.94, 6.34, progress) : 0;
+    const cupOpacity = reduce ? 1 - cupExit : 1;
+    composition.style.setProperty('--cup-scene-exit', (reduce ? 0 : 100 * cupExit) + 'vw');
+    composition.style.setProperty('--cup-scene-opacity', cupOpacity);
+    insertedStraw.style.opacity = strawSwap * cupOpacity;
+
+    const closeupEntry = closingSettled ? ease(6.42, 6.88, progress) : 0;
+    strawCloseup.style.opacity = reduce ? closeupEntry : Number(closeupEntry > 0);
+    strawCloseup.style.translate = reduce ? 'none' : '0 ' + (-27 * (1 - closeupEntry)) + '%';
+    composition.classList.toggle('closeup-arrived', closeupEntry === 1);
+    if (closeupEntry < 1) finalDropPlayed = false;
+    straw.style.translate = reduce ? 'none' : '0 ' + (-18 * (1 - strawPosition)) + '%';
+    if (strawReveal > 0 && !closingSettled) scheduleRender();
+    if (handoffFadeStart !== null && !fifthSceneComplete) {
+      scheduleRender();
+    }
+    const introReturn = Math.max(0, Math.min(1, (progress - .07) / .53));
+    const mainReturn = Math.min(1, introReturn * 1650 / 1450);
+    intro.style.setProperty('--intro-exit', (100 * mainReturn ** 3) + 'vw');
+    intro.style.setProperty('--scroll-art-exit', (100 * introReturn ** 3) + 'vw');
+    intro.style.opacity = reducedMotion.matches ? 1 - teaExit : 1;
+    sun.style.opacity = sunEnter * (1 - sunExit);
+    const displacement = reducedMotion.matches ? 0 : 16 * (1 - sunEnter) - 7 * sunExit;
+    sun.style.transform = 'translate(1.7%, ' + (displacement - 17) + '%)';
+    composition.style.setProperty('--sun-caption-opacity', 1 - sunExit);
+    composition.classList.toggle('sun-arrived', sunEnter === 1 && sunExit < 1);
+  }
+
+  function scheduleRender() {
+    if (!frame) frame = requestAnimationFrame(render);
+  }
+
+  // Start all three entrance animations in the same style update.
+  const introLayers = Array.from(intro.querySelectorAll('.art'));
+  Promise.allSettled(introLayers.map(async layer => {
+    await layer.decode();
+    layer.classList.add('loaded');
+  })).then(() => intro.classList.add('ready'));
+  let strawTransitioning = false;
+  const toothPanel = longStraw.querySelector('.straw-panel');
+  const panelObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting && !strawTransitioning) {
+        entry.target.classList.add('tooth-visible');
+      } else if (entry.boundingClientRect.top >= window.innerHeight) {
+        entry.target.classList.remove('tooth-visible');
+      }
+    }
+  }, { rootMargin: '0px 0px -12% 0px' });
+  longStraw.querySelectorAll('.staggered-panel').forEach(panel => panelObserver.observe(panel));
+  let toothReady = false;
+
+  function updateToothReveal() {
+    if (strawTransitioning || !toothReady) return;
+    const { top, bottom } = toothPanel.getBoundingClientRect();
+    if (top >= window.innerHeight) toothPanel.classList.remove('tooth-visible');
+    if (top < window.innerHeight && bottom > 0) toothPanel.classList.add('tooth-visible');
+  }
+
+  const toothObserver = new IntersectionObserver(updateToothReveal);
+  toothObserver.observe(toothPanel);
+  Promise.allSettled(Array.from(toothPanel.querySelectorAll('img'), layer => layer.decode())).then(() => {
+    toothReady = true;
+    updateToothReveal();
+  });
+
+  for (const paper of longStraw.querySelectorAll('.tooth-paper')) {
+    const { paper: name } = paper.dataset;
+    const cover = paper.querySelector('.paper-cover');
+    const detail = paper.querySelector('.paper-detail');
+    const flap = paper.querySelector('.paper-flap');
+    const grip = paper.querySelector('.paper-grip');
+    const undo = paper.querySelector('.paper-undo');
+    const key = 'milk-tea-tooth-torn-' + name;
+    const brain = Boolean(paper.closest('.brain-panel'));
+    const intestine = Boolean(paper.closest('.intestine-panel'));
+    const kidney = Boolean(paper.closest('.kidney-panel'));
+    const skin = Boolean(paper.closest('.skin-panel'));
+    const opensRight = brain || intestine || kidney || skin;
+    const pancreas = Boolean(paper.closest('.pancreas-panel'));
+    const liver = Boolean(paper.closest('.liver-panel'));
+    const heart = Boolean(paper.closest('.heart-panel'));
+    const upper = paper.dataset.row === 'top' || name === 'decay';
+    const split = skin ? 32.8 : heart ? (upper ? 35.5 : 31.2) : kidney ? 30.6 : liver ? 33.6 : intestine ? 32.5 : pancreas ? 31.5 : brain ? 38 : 43.6;
+    const flapAnchor = skin ? (upper ? 55.5 : 48.4) : heart ? (upper ? 33.5 : 40.5) : kidney ? (upper ? 55.5 : 48.5) : liver ? (upper ? 30 : 39) : intestine ? (upper ? 64 : 55.7) : pancreas ? (upper ? 26 : 36) : brain ? (upper ? 66 : 56.5) : (upper ? 30 : 39);
+    const tearStart = opensRight ? -3 : 100;
+    const tearEnd = skin ? (upper ? 67 : 56) : kidney ? (upper ? 73 : 59) : intestine ? (upper ? 74 : 65) : brain ? (upper ? 75 : 65) : 23;
+    const coverSide = opensRight ? 100 : 0;
+    const detailSide = opensRight ? 0 : 100;
+    const trace = pancreas || intestine || liver || kidney || heart || skin
+      ? (upper ? [1, 4, 8, 12, 17, 22, 27, 31.5] : [32, 36, 40, 44, 48, 53, 58, 62])
+      : (upper ? [6, 11, 16, 22, 30, 35, 38, 43.6] : [43.6, 47, 50, 56, 63, 69, 74, 81]);
+    const offsets = [2.3, 1.6, .4, .8, -.2, .6, 1.5, 2.4];
+    let progress = 0;
+    let pointer = null;
+    let startX = 0;
+    let startY = 0;
+    let settled = false;
+
+    function draw(value) {
+      progress = value;
+      const edge = tearStart + (tearEnd - tearStart) * value;
+      // Both layers share the same irregular tear front and the original paper silhouettes.
+      const front = trace.map((y, i) => `${edge + offsets[i]}% ${Math.min(upper ? split : 100, Math.max(upper ? 0 : split, y))}%`);
+      front.unshift(`${edge + 2.3}% ${upper ? 0 : split}%`);
+      front.push(`${edge + 2.4}% ${upper ? split : 100}%`);
+      const top = upper ? '0%' : `${split}%`;
+      const bottom = upper ? `${split}%` : '100%';
+      paper.style.setProperty('--cover-clip', `polygon(${coverSide}% ${top}, ${front.join(', ')}, ${coverSide}% ${bottom})`);
+      paper.style.setProperty('--detail-clip', `polygon(${detailSide}% ${top}, ${front.join(', ')}, ${detailSide}% ${bottom})`);
+      const flapOffset = edge - flapAnchor;
+      const flapRemaining = opensRight ? -flapOffset : flapOffset;
+      paper.style.setProperty('--flap-offset', `${flapOffset}%`);
+      flap.style.opacity = Math.min(1, value * 13, Math.max(0, flapRemaining / 5));
+      flap.hidden = value === 0 || flapRemaining <= 0;
+      detail.hidden = value === 0;
+    }
+
+    function reveal() {
+      cover.hidden = flap.hidden = grip.hidden = true;
+      detail.hidden = undo.hidden = false;
+      paper.style.setProperty('--detail-clip', intestine || kidney || skin ? 'var(--row-clip)' : pancreas && upper ? 'inset(0 0 68.5% 0)' : 'none');
+    }
+
+    try {
+      if (localStorage.getItem(key) === '1') {
+        settled = true;
+        reveal();
+      }
+    } catch {
+      // The opened state remains available in the current page if storage is blocked.
+    }
+
+    undo.addEventListener('click', () => {
+      try { localStorage.removeItem(key); } catch {}
+      draw(0);
+      cover.hidden = grip.hidden = false;
+      undo.hidden = true;
+      paper.style.removeProperty('--cover-clip');
+      settled = false;
+      grip.focus({ preventScroll: true });
+    });
+
+    function finish() {
+      settled = true;
+      try { localStorage.setItem(key, '1'); } catch {}
+      const from = progress;
+      const start = performance.now();
+      function advance(now) {
+        const time = Math.min(1, (now - start) / 650);
+        if (time === 1 || reducedMotion.matches) {
+          reveal();
+          return;
+        }
+        draw(from + (1 - from) * (1 - (1 - time) ** 2));
+        requestAnimationFrame(advance);
+      }
+      requestAnimationFrame(advance);
+    }
+
+    grip.addEventListener('pointerdown', event => {
+      if (settled || pointer !== null || event.button !== 0 || strawTransitioning) return;
+      pointer = event.pointerId;
+      startX = event.clientX;
+      startY = event.clientY;
+      grip.setPointerCapture(pointer);
+    });
+
+    grip.addEventListener('pointermove', event => {
+      if (event.pointerId !== pointer) return;
+      const drag = opensRight ? event.clientX - startX : startX - event.clientX;
+      if (drag < 8 || (progress === 0 && drag < Math.abs(event.clientY - startY))) return;
+      const distance = Math.max(1, paper.clientWidth * .52);
+      draw(Math.max(progress, Math.min(.96, drag / distance)));
+    });
+
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      grip.addEventListener(type, event => {
+        if (event.pointerId !== pointer) return;
+        pointer = null;
+        if (progress > 0) finish();
+      });
+    }
+
+    grip.addEventListener('click', event => {
+      if (event.detail === 0 && !settled) finish();
+    });
+  }
+
+  async function switchLongStraw(entering) {
+    const scrollToStart = () => longStraw.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const scrollToFinalScene = () => window.scrollTo({
+      top: window.scrollY + story.getBoundingClientRect().bottom - stage.offsetHeight,
+      behavior: 'instant',
+    });
+    const scrollToDestination = entering ? scrollToStart : scrollToFinalScene;
+    if (reducedMotion.matches) {
+      scrollToDestination();
+      return;
+    }
+
+    strawTransitioning = true;
+    const preview = document.createElement('div');
+    preview.className = 'long-straw straw-transition';
+    preview.setAttribute('aria-hidden', 'true');
+    preview.inert = true;
+    const segmentHeight = Math.max(1, longStraw.clientWidth * 9 / 16);
+    const visibleSegments = Math.ceil(stage.clientHeight / segmentHeight);
+    const segments = Array.from(longStraw.querySelectorAll('.straw-panel')).slice(0, visibleSegments);
+    for (const segment of segments) {
+      const copy = segment.cloneNode(true);
+      const originalLayers = segment.querySelectorAll('.tooth-layer');
+      copy.querySelectorAll('.tooth-layer').forEach((layer, index) => {
+        if (entering) {
+          layer.remove();
+        } else {
+          layer.style.opacity = getComputedStyle(originalLayers[index]).opacity;
+          layer.style.transition = 'none';
+        }
+      });
+      for (const image of copy.querySelectorAll('img')) image.loading = 'eager';
+      preview.append(copy);
+    }
+    stage.append(preview);
+
+    try {
+      await Promise.allSettled(Array.from(preview.querySelectorAll('img'), image => image.decode()));
+      if (!entering) {
+        preview.style.opacity = '1';
+        scrollToFinalScene();
+      }
+      const fade = preview.animate([
+        { opacity: entering ? 0 : 1 },
+        { opacity: entering ? 1 : 0 },
+      ], {
+        duration: 600,
+        easing: 'ease-in-out',
+        fill: 'forwards',
+      });
+      await fade.finished;
+    } finally {
+      scrollToDestination();
+      preview.remove();
+      strawTransitioning = false;
+      if (!entering) toothPanel.classList.remove('tooth-visible');
+      updateToothReveal();
+    }
+  }
+
+
+  const summary = document.querySelector('.summary-stage');
+  const summaryTopics = Array.from(summary.querySelectorAll('.summary-topic'));
+  let summaryTransitioning = false;
+  let lastWheelTime = -Infinity;
+  let summaryNeedsNewGesture = false;
+
+  function showSummaryTopic(topic) {
+    if (topic) summary.dataset.active = topic;
+    else delete summary.dataset.active;
+    for (const button of summaryTopics) {
+      const active = button.dataset.topic === topic;
+      button.setAttribute('aria-expanded', active);
+      document.getElementById(button.getAttribute('aria-controls')).setAttribute('aria-hidden', !active);
+    }
+  }
+
+  let summaryPointerType;
+  for (const button of summaryTopics) {
+    button.addEventListener('pointerdown', event => { summaryPointerType = event.pointerType; });
+    button.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'touch') showSummaryTopic(button.dataset.topic);
+    });
+    button.addEventListener('pointerleave', event => {
+      if (event.pointerType !== 'touch') showSummaryTopic(
+        summary.querySelector('.summary-topic:focus-visible')?.dataset.topic,
+      );
+    });
+    button.addEventListener('focus', () => {
+      if (button.matches(':focus-visible') && summaryPointerType !== 'touch') showSummaryTopic(button.dataset.topic);
+    });
+    button.addEventListener('blur', () => showSummaryTopic());
+    button.addEventListener('click', event => {
+      if (event.pointerType === 'mouse') return;
+      summaryPointerType = undefined;
+      showSummaryTopic(summary.dataset.active === button.dataset.topic ? undefined : button.dataset.topic);
+    });
+  }
+
+  summary.addEventListener('click', event => {
+    if (!event.target.closest('.summary-topic')) showSummaryTopic();
+  });
+
+  async function switchSummary(entering) {
+    summaryTransitioning = true;
+    summaryNeedsNewGesture = entering;
+    summary.hidden = false;
+    story.inert = longStraw.inert = true;
+    if (!reducedMotion.matches) {
+      await summary.animate(entering ? [{ opacity: 0 }, { opacity: 1 }] :
+        [{ opacity: 1 }, { opacity: 0 }],
+      { duration: 800, easing: 'ease-in-out' }).finished;
+    }
+    if (!entering) {
+      summary.hidden = true;
+      showSummaryTopic();
+      story.inert = longStraw.inert = false;
+    }
+    summaryTransitioning = false;
+  }
+
+  const ending = document.querySelector('.ending-stage:not(.summary-stage)');
+  const endingFrames = Array.from(ending.querySelectorAll('.ending-frame'));
+  let endingTransitioning = false;
+  let endingPlayback = [];
+
+  async function switchEnding(entering) {
+    endingTransitioning = true;
+    ending.hidden = false;
+    summary.inert = true;
+    showSummaryTopic();
+
+    if (!reducedMotion.matches) {
+      await ending.animate(
+        [{ opacity: entering ? 0 : 1 }, { opacity: entering ? 1 : 0 }],
+        { duration: 800, easing: 'ease-in-out', fill: 'backwards' },
+      ).finished;
+    }
+
+    if (entering) {
+      await Promise.allSettled(endingFrames.map(frame => frame.decode()));
+      const fade = reducedMotion.matches ? 0 : 750;
+      const pairedFadeOut = fade * 2 + 2000;
+      const finalStart = pairedFadeOut + fade;
+      const finalFadeOut = finalStart + fade + 3000;
+      const timing = [[0, pairedFadeOut], [fade, pairedFadeOut],
+        [finalStart, finalFadeOut]];
+      endingPlayback = endingFrames.map((frame, index) => {
+        const [delay, fadeOut] = timing[index];
+        const duration = fadeOut - delay + fade;
+        const keyframes = fade ? [
+          { opacity: 0, easing: 'ease-in-out' },
+          { opacity: 1, offset: fade / duration },
+          { opacity: 1, offset: 1 - fade / duration, easing: 'ease-in-out' },
+          { opacity: 0 },
+        ] : [{ opacity: 1 }, { opacity: 1 }];
+        return frame.animate(keyframes, { duration, delay });
+      });
+    } else {
+      ending.hidden = true;
+      endingPlayback.forEach(animation => animation.cancel());
+      endingPlayback = [];
+      summary.inert = false;
+      summaryNeedsNewGesture = true;
+    }
+    endingTransitioning = false;
+  }
+
+  addEventListener('wheel', event => {
+    if (event.ctrlKey || !event.cancelable) return;
+    if (event.deltaY === 0) return;
+    const freshGesture = event.timeStamp - lastWheelTime > 160;
+    lastWheelTime = event.timeStamp;
+    if (strawTransitioning || endingTransitioning || summaryTransitioning) {
+      event.preventDefault();
+      return;
+    }
+    if (!ending.hidden) {
+      event.preventDefault();
+      if (event.deltaY < 0) void switchEnding(false);
+      return;
+    }
+    if (!summary.hidden) {
+      event.preventDefault();
+      if (summaryNeedsNewGesture && !freshGesture) return;
+      summaryNeedsNewGesture = false;
+      if (event.deltaY > 0) void switchEnding(true);
+      else void switchSummary(false);
+      return;
+    }
+    if (event.deltaY > 0 && longStraw.getBoundingClientRect().bottom <= window.innerHeight + 1) {
+      event.preventDefault();
+      void switchSummary(true);
+      return;
+    }
+    if (!finalDropPlayed || event.deltaY === 0) return;
+    const entering = event.deltaY > 0;
+    if (entering) {
+      if (story.getBoundingClientRect().bottom < stage.offsetHeight - 1) return;
+    } else {
+      const longStrawTop = longStraw.getBoundingClientRect().top;
+      const wheelUnit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.offsetHeight : 1;
+      if (longStrawTop > 1 || longStrawTop < event.deltaY * wheelUnit - 1) return;
+      longStraw.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+    event.preventDefault();
+    void switchLongStraw(entering);
+  }, { passive: false });
+  let touchGesture = null;
+
+  function transitionForTouch(forward) {
+    if (strawTransitioning || endingTransitioning || summaryTransitioning) return null;
+    if (!ending.hidden) return forward ? null : () => switchEnding(false);
+    if (!summary.hidden) return forward ? () => switchEnding(true) : () => switchSummary(false);
+
+    const strawBounds = longStraw.getBoundingClientRect();
+    if (forward && strawBounds.bottom <= window.innerHeight + 2) {
+      return () => switchSummary(true);
+    }
+    if (!finalDropPlayed) return null;
+    const atStoryEnd = story.getBoundingClientRect().bottom >= stage.offsetHeight - 2
+      && story.getBoundingClientRect().bottom <= stage.offsetHeight + 2;
+    if (forward && atStoryEnd) return () => switchLongStraw(true);
+    if (!forward && Math.abs(strawBounds.top) <= 2) return () => switchLongStraw(false);
+    return null;
+  }
+
+  addEventListener('touchstart', event => {
+    touchGesture = null;
+    if (event.touches.length !== 1) return;
+    const { clientX, clientY } = event.touches[0];
+    touchGesture = {
+      clientX, clientY,
+      forward: transitionForTouch(true),
+      backward: transitionForTouch(false),
+      handled: false,
+    };
+  }, { passive: true });
+
+  addEventListener('touchmove', event => {
+    if (!touchGesture || event.touches.length !== 1) return;
+    if (touchGesture.handled) {
+      if (event.cancelable) event.preventDefault();
+      return;
+    }
+    const touch = event.touches[0];
+    const vertical = touchGesture.clientY - touch.clientY;
+    const horizontal = touchGesture.clientX - touch.clientX;
+    if (Math.abs(vertical) <= Math.abs(horizontal) || Math.abs(vertical) < 8) return;
+
+    const transition = vertical > 0 ? touchGesture.forward : touchGesture.backward;
+    if (!transition || !event.cancelable) return;
+    event.preventDefault();
+    if (Math.abs(vertical) >= 36) {
+      touchGesture.handled = true;
+      void transition();
+    }
+  }, { passive: false });
+
+  for (const type of ['touchend', 'touchcancel']) {
+    addEventListener(type, () => { touchGesture = null; }, { passive: true });
+  }
+
+  addEventListener('scroll', scheduleRender, { passive: true });
+  addEventListener('resize', scheduleRender);
+  reducedMotion.addEventListener('change', scheduleRender);
+  render();
+</script>
+</body>
+</html>
